@@ -63,7 +63,7 @@ async function listAll(endpoint, collectionKey) {
 
 function idFromResource(value) {
   if (typeof value !== "string") return null;
-  const match = value.match(/\\/(\\d+)$/);
+  const match = value.match(/\/(\d+)$/);
   return match ? match[1] : null;
 }
 
