@@ -96,20 +96,22 @@ async function fetchUserProfiles(userIds) {
 
   for (let i = 0; i < uniqueIds.length; i += 100) {
     const batch = uniqueIds.slice(i, i + 100);
-    const result = await requestJson(USER_BATCH_URL, {
+    const response = await fetch(USER_BATCH_URL, {
       method: "POST",
-      headers: { "x-api-key": undefined },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ userIds: batch.map(Number), excludeBannedUsers: false }),
-    }).catch(async error => {
-      // The public Users API does not require an API key. Retry without the Open Cloud header.
-      const response = await fetch(USER_BATCH_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ userIds: batch.map(Number), excludeBannedUsers: false }),
-      });
-      if (!response.ok) throw error;
-      return response.json();
     });
+
+    const bodyText = await response.text();
+    let result;
+    try {
+      result = bodyText ? JSON.parse(bodyText) : {};
+    } catch {
+      throw new Error(`Non-JSON response (${response.status}) from Users API: ${bodyText.slice(0, 300)}`);
+    }
+    if (!response.ok) {
+      throw new Error(`Users API ${response.status}: ${JSON.stringify(result).slice(0, 800)}`);
+    }
 
     for (const user of result.data || []) profiles.set(String(user.id), user);
     console.log(`User profiles: ${Math.min(i + 100, uniqueIds.length)}/${uniqueIds.length}`);
