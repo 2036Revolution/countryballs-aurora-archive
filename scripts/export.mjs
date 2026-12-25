@@ -90,31 +90,55 @@ function csvCell(value) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 async function fetchUserProfiles(userIds) {
   const profiles = new Map();
   const uniqueIds = [...new Set(userIds.map(String))];
+  const batchSize = 100;
+  const minimumDelayMs = 2000;
+  let completed = 0;
 
-  for (let i = 0; i < uniqueIds.length; i += 100) {
-    const batch = uniqueIds.slice(i, i + 100);
-    const response = await fetch(USER_BATCH_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ userIds: batch.map(Number), excludeBannedUsers: false }),
-    });
-
-    const bodyText = await response.text();
+  for (let i = 0; i < uniqueIds.length; i += batchSize) {
+    const batch = uniqueIds.slice(i, i + batchSize);
     let result;
-    try {
-      result = bodyText ? JSON.parse(bodyText) : {};
-    } catch {
-      throw new Error(`Non-JSON response (${response.status}) from Users API: ${bodyText.slice(0, 300)}`);
-    }
-    if (!response.ok) {
-      throw new Error(`Users API ${response.status}: ${JSON.stringify(result).slice(0, 800)}`);
+
+    // Retry temporary rate limits and server errors instead of losing this export.
+    for (let attempt = 0; attempt < 9; attempt++) {
+      const response = await fetch(USER_BATCH_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userIds: batch.map(Number), excludeBannedUsers: false }),
+      });
+
+      const bodyText = await response.text();
+      try {
+        result = bodyText ? JSON.parse(bodyText) : {};
+      } catch {
+        throw new Error(`Non-JSON response (${response.status}) from Users API: ${bodyText.slice(0, 300)}`);
+      }
+
+      if (response.ok) break;
+
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable || attempt === 8) {
+        throw new Error(`Users API ${response.status}: ${JSON.stringify(result).slice(0, 800)}`);
+      }
+
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const backoffMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? retryAfter * 1000
+        : Math.min(120000, 5000 * (2 ** attempt));
+      const jitterMs = Math.floor(Math.random() * 1000);
+      console.log(`Users API returned ${response.status}; retry ${attempt + 1}/8 in ${Math.ceil((backoffMs + jitterMs) / 1000)}s`);
+      await sleep(backoffMs + jitterMs);
     }
 
     for (const user of result.data || []) profiles.set(String(user.id), user);
-    console.log(`User profiles: ${Math.min(i + 100, uniqueIds.length)}/${uniqueIds.length}`);
+    completed += batch.length;
+    console.log(`User profiles: ${Math.min(completed, uniqueIds.length)}/${uniqueIds.length}`);
+
+    if (i + batchSize < uniqueIds.length) await sleep(minimumDelayMs);
   }
 
   return profiles;
