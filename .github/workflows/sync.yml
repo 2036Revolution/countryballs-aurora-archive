@@ -1,0 +1,43 @@
+name: Sync Roblox Group
+
+on:
+  schedule:
+    - cron: "23 * * * *"        # every hour
+  workflow_dispatch:
+    inputs:
+      big_change:
+        description: "Big change: save even if a lot of members are gone at once"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: group-archive
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compare with Roblox
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          GROUP_ID: "10608653"
+          ALLOW_BIG_CHANGE: ${{ inputs.big_change && 'yes' || 'no' }}
+        run: node scripts/sync.mjs
+      - name: Save
+        run: |
+          git add live changes
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync with the Roblox group"
+          git pull --rebase
+          git push

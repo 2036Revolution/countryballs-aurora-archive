@@ -1,6 +1,6 @@
 # Countryballs Aurora — Roblox Group Archive
 
-One-time archive of Roblox group **10608653**.
+Archive of Roblox group **10608653**, with an hourly sync.
 
 ## Contents
 
@@ -17,6 +17,20 @@ One-time archive of Roblox group **10608653**.
 4. Open **Actions → Archive Roblox Group → Run workflow**.
 
 The workflow uses GitHub Actions' automatically provided `GITHUB_TOKEN` to commit the results. You do **not** need to create a GitHub personal access token.
+
+## Sync (every hour)
+
+The action **Sync Roblox Group** compares the group with the last known list. It uses the same `ROBLOX_API_KEY` secret. The archive above is never changed by it.
+
+- `changes/left.txt` — no longer in the group. Roblox does not say if someone left, was removed, or the account is gone.
+- `changes/joined.txt` — new members.
+- `changes/roles.txt` — roles before and after.
+- `live/members.txt` — everyone in the group now, with role IDs.
+- `live/ranks.txt` — the same without names. The Godot account-link worker reads this file, so **whoever can edit this repository can hand out ranks in the game**.
+
+If Roblox sends an incomplete answer, or a lot of members would be gone at once, nothing is saved and the action shows an error. If it is really true: **Actions → Sync Roblox Group → Run workflow** with *Big change* on.
+
+GitHub only starts the hourly sync when this file is on the `main` branch.
 
 ## Important limitations
 
